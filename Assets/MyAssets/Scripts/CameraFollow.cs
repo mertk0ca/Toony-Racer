@@ -5,6 +5,7 @@ public class CameraFollow : MonoBehaviour
     [Header("Hedef")]
     public Transform target;
     public Rigidbody targetRigidbody; // Boşsa otomatik bulur
+    public PrometeoCarController carController; // Boşsa otomatik bulur
 
     [Header("GTA Yakın Takip Mesafe ve Açı")]
     public float distance = 4.6f;
@@ -38,6 +39,14 @@ public class CameraFollow : MonoBehaviour
     public float maxFovSpeed = 35f;   // Bu hızda maxFov'a ulaşır (m/s)
     public float fovSmoothSpeed = 8f;
 
+    [Header("Vites Geçiş Tepkisi")]
+    public bool enableGearShiftFeel = true;
+    public float upshiftKickBack = 0.24f;      // Vites büyürken kameranın hafif geri/dışa tepkisi (m)
+    public float downshiftSurge = 0.18f;       // Vites küçülürken hafif ileri/yakın tepki (m)
+    public float shiftPitchKick = 1.6f;        // Vites değişiminde anlık pitch/roll vurgu açısı (deg)
+    public float shiftFovPulse = -2.4f;        // Vites büyürken kısa FOV düşüşü/toparlanması (deg)
+    public float shiftPulseDuration = 0.24f;   // Vites tepkisinin sönüm süresi (sn)
+
     private float currentYaw;
     private float yawVelocity;
     private float currentHeight;
@@ -52,9 +61,14 @@ public class CameraFollow : MonoBehaviour
     private bool cursorLocked;
     private bool initialized;
 
+    // Vites geçiş takibi
+    private int lastObservedGear = int.MinValue;
+    private float shiftPulseTimer;
+    private float shiftPulseDirection; // +1 upshift, -1 downshift
+
     private void Start()
     {
-        ResolveRigidbody();
+        ResolveReferences();
         ResolveCamera();
         LockCursor(true);
     }
@@ -64,7 +78,7 @@ public class CameraFollow : MonoBehaviour
         LockCursor(false);
     }
 
-    private void ResolveRigidbody()
+    private void ResolveReferences()
     {
         if (targetRigidbody == null && target != null)
         {
@@ -72,6 +86,19 @@ public class CameraFollow : MonoBehaviour
             if (targetRigidbody == null)
             {
                 targetRigidbody = target.GetComponentInParent<Rigidbody>();
+            }
+        }
+
+        if (carController == null && target != null)
+        {
+            carController = target.GetComponent<PrometeoCarController>();
+            if (carController == null)
+            {
+                carController = target.GetComponentInParent<PrometeoCarController>();
+            }
+            if (carController == null && targetRigidbody != null)
+            {
+                carController = targetRigidbody.GetComponent<PrometeoCarController>();
             }
         }
 
@@ -99,6 +126,50 @@ public class CameraFollow : MonoBehaviour
         cursorLocked = lockState;
         Cursor.lockState = lockState ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !lockState;
+    }
+
+    private void UpdateGearShiftPulse()
+    {
+        if (!enableGearShiftFeel || carController == null)
+        {
+            shiftPulseTimer = 0f;
+            return;
+        }
+
+        int gear = carController.currentGear;
+        if (lastObservedGear == int.MinValue)
+        {
+            lastObservedGear = gear;
+            return;
+        }
+
+        if (gear != lastObservedGear)
+        {
+            // Sadece ileri vitesler arası geçişlerde belirgin tepki üret (N/R geçişlerinde boğmasın)
+            if (lastObservedGear > 0 && gear > 0)
+            {
+                shiftPulseDirection = gear > lastObservedGear ? 1f : -1f;
+                shiftPulseTimer = Mathf.Max(0.05f, shiftPulseDuration);
+            }
+            lastObservedGear = gear;
+        }
+
+        if (shiftPulseTimer > 0f)
+        {
+            shiftPulseTimer = Mathf.Max(0f, shiftPulseTimer - Time.deltaTime);
+        }
+    }
+
+    private float GetShiftPulseEnvelope()
+    {
+        if (!enableGearShiftFeel || shiftPulseTimer <= 0f || shiftPulseDuration <= 0.001f)
+        {
+            return 0f;
+        }
+
+        float normalizedRemaining = Mathf.Clamp01(shiftPulseTimer / shiftPulseDuration);
+        // Başlangıçta hızlı vurgu, sonunda yumuşak sönüm
+        return Mathf.Sin(normalizedRemaining * Mathf.PI) * normalizedRemaining;
     }
 
     private void HandleMouseLook()
@@ -154,7 +225,7 @@ public class CameraFollow : MonoBehaviour
         }
     }
 
-    private void UpdateFov()
+    private void UpdateFov(float pulseEnvelope)
     {
         if (targetCamera == null) ResolveCamera();
         if (targetCamera == null || targetRigidbody == null) return;
@@ -167,13 +238,22 @@ public class CameraFollow : MonoBehaviour
 
         float speedRatio = Mathf.InverseLerp(minFovSpeed, maxFovSpeed, speed);
         float desiredFov = Mathf.Lerp(baseFov, maxFov, speedRatio);
+
+        if (enableGearShiftFeel && pulseEnvelope > 0f)
+        {
+            desiredFov += shiftFovPulse * shiftPulseDirection * pulseEnvelope;
+        }
+
         targetCamera.fieldOfView = Mathf.Lerp(targetCamera.fieldOfView, desiredFov, fovSmoothSpeed * Time.deltaTime);
     }
 
     private void LateUpdate()
     {
         if (target == null) return;
-        if (targetRigidbody == null) ResolveRigidbody();
+        if (targetRigidbody == null || carController == null) ResolveReferences();
+
+        UpdateGearShiftPulse();
+        float pulseEnvelope = GetShiftPulseEnvelope();
 
         Vector3 carForward = target.forward;
         carForward.y = 0f;
@@ -215,7 +295,8 @@ public class CameraFollow : MonoBehaviour
             currentYaw = desiredYaw;
             worldOrbitYaw = desiredYaw;
             currentHeight = height;
-            transform.position = CalculateOrbitPosition(orbitCenter, currentYaw, currentHeight, orbitPitchOffset);
+            if (carController != null) lastObservedGear = carController.currentGear;
+            transform.position = CalculateOrbitPosition(orbitCenter, currentYaw, currentHeight, orbitPitchOffset, 0f);
             transform.LookAt(orbitCenter);
             initialized = true;
             return;
@@ -237,20 +318,37 @@ public class CameraFollow : MonoBehaviour
 
         currentHeight = Mathf.SmoothDamp(currentHeight, height, ref heightVelocity, heightSmoothTime);
 
-        transform.position = CalculateOrbitPosition(orbitCenter, activeYaw, currentHeight, orbitPitchOffset);
+        float distanceShiftDelta = 0f;
+        if (enableGearShiftFeel && pulseEnvelope > 0f)
+        {
+            // Vites büyüyünce (+1) kamera hafif geri çekilir, küçülünce (-1) hafif yaklaşır
+            distanceShiftDelta = shiftPulseDirection > 0f
+                ? upshiftKickBack * pulseEnvelope
+                : -downshiftSurge * pulseEnvelope;
+        }
+
+        transform.position = CalculateOrbitPosition(orbitCenter, activeYaw, currentHeight, orbitPitchOffset, distanceShiftDelta);
         transform.LookAt(orbitCenter);
 
-        UpdateFov();
+        if (enableGearShiftFeel && pulseEnvelope > 0f)
+        {
+            float pitchDelta = -shiftPulseDirection * shiftPitchKick * pulseEnvelope;
+            float rollDelta = shiftPulseDirection * (shiftPitchKick * 0.45f) * pulseEnvelope;
+            transform.Rotate(pitchDelta, 0f, rollDelta, Space.Self);
+        }
+
+        UpdateFov(pulseEnvelope);
     }
 
-    private Vector3 CalculateOrbitPosition(Vector3 center, float yawDeg, float camHeight, float pitchOrbit)
+    private Vector3 CalculateOrbitPosition(Vector3 center, float yawDeg, float camHeight, float pitchOrbit, float extraBackDistance)
     {
         Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
         Vector3 backDir = -(yawRot * Vector3.forward);
 
         float pitchRad = pitchOrbit * Mathf.Deg2Rad;
-        float horizontalDist = distance * Mathf.Cos(pitchRad);
-        float verticalOffset = camHeight + distance * Mathf.Sin(pitchRad);
+        float effectiveDistance = Mathf.Max(1.2f, distance + extraBackDistance);
+        float horizontalDist = effectiveDistance * Mathf.Cos(pitchRad);
+        float verticalOffset = camHeight + effectiveDistance * Mathf.Sin(pitchRad);
 
         return center + backDir * horizontalDist + Vector3.up * verticalOffset;
     }
