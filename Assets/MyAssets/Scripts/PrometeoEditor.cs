@@ -5,7 +5,6 @@ using UnityEditor;
 [System.Serializable]
 public class PrometeoEditor : Editor
 {
-
     private SerializedProperty maxSpeed;
     private SerializedProperty maxReverseSpeed;
     private SerializedProperty accelerationMultiplier;
@@ -19,11 +18,15 @@ public class PrometeoEditor : Editor
     private SerializedProperty bodyMassCenter;
 
     private SerializedProperty numberOfGears;
-    private SerializedProperty gearShiftSpeed;
-    private SerializedProperty minTimeInGear;
-    private SerializedProperty midGearShiftDelay;
+    private SerializedProperty maxRpm;
+    private SerializedProperty finalDriveRatio;
+    private SerializedProperty dctShiftTime;
+    private SerializedProperty upshiftRpmThreshold;
+    private SerializedProperty downshiftRpmThreshold;
     private SerializedProperty gearShiftTorqueBoost;
+    private SerializedProperty highSpeedDragCurve;
     private SerializedProperty logGearChanges;
+    private SerializedProperty showOnScreenHud;
 
     private SerializedProperty roadGrip;
     private SerializedProperty launchSpinEnabled;
@@ -33,7 +36,14 @@ public class PrometeoEditor : Editor
     private SerializedProperty launchSpinVisualSpeed;
     private SerializedProperty launchBlendSpeed;
     private SerializedProperty counterSteerAssist;
+    private SerializedProperty driftRearGripFloor;
+    private SerializedProperty maxDriftSlipAngleDeg;
+    private SerializedProperty slipAngleProtectionStrength;
+    private SerializedProperty maxDriftYawSpeed;
+    private SerializedProperty antiSpinYawDamping;
+    private SerializedProperty driftSteerAngleBonus;
     private SerializedProperty highSpeedSteerScale;
+    private SerializedProperty highSpeedDriftSteerScale;
     private SerializedProperty handbrakeGrip;
     private SerializedProperty handbrakeBrakeStrength;
     private SerializedProperty handbrakeSpinLimit;
@@ -55,10 +65,6 @@ public class PrometeoEditor : Editor
 
     private SerializedProperty useUI;
     private SerializedProperty carSpeedText;
-
-    private SerializedProperty useSounds;
-    private SerializedProperty carEngineSound;
-    private SerializedProperty tireScreechSound;
 
     private SerializedProperty useTouchControls;
     private SerializedProperty throttleButton;
@@ -84,11 +90,15 @@ public class PrometeoEditor : Editor
         bodyMassCenter = so.FindProperty("bodyMassCenter");
 
         numberOfGears = so.FindProperty("numberOfGears");
-        gearShiftSpeed = so.FindProperty("gearShiftSpeed");
-        minTimeInGear = so.FindProperty("minTimeInGear");
-        midGearShiftDelay = so.FindProperty("midGearShiftDelay");
+        maxRpm = so.FindProperty("maxRpm");
+        finalDriveRatio = so.FindProperty("finalDriveRatio");
+        dctShiftTime = so.FindProperty("dctShiftTime");
+        upshiftRpmThreshold = so.FindProperty("upshiftRpmThreshold");
+        downshiftRpmThreshold = so.FindProperty("downshiftRpmThreshold");
         gearShiftTorqueBoost = so.FindProperty("gearShiftTorqueBoost");
+        highSpeedDragCurve = so.FindProperty("highSpeedDragCurve");
         logGearChanges = so.FindProperty("logGearChanges");
+        showOnScreenHud = so.FindProperty("showOnScreenHud");
 
         roadGrip = so.FindProperty("roadGrip");
         launchSpinEnabled = so.FindProperty("launchSpinEnabled");
@@ -98,7 +108,14 @@ public class PrometeoEditor : Editor
         launchSpinVisualSpeed = so.FindProperty("launchSpinVisualSpeed");
         launchBlendSpeed = so.FindProperty("launchBlendSpeed");
         counterSteerAssist = so.FindProperty("counterSteerAssist");
+        driftRearGripFloor = so.FindProperty("driftRearGripFloor");
+        maxDriftSlipAngleDeg = so.FindProperty("maxDriftSlipAngleDeg");
+        slipAngleProtectionStrength = so.FindProperty("slipAngleProtectionStrength");
+        maxDriftYawSpeed = so.FindProperty("maxDriftYawSpeed");
+        antiSpinYawDamping = so.FindProperty("antiSpinYawDamping");
+        driftSteerAngleBonus = so.FindProperty("driftSteerAngleBonus");
         highSpeedSteerScale = so.FindProperty("highSpeedSteerScale");
+        highSpeedDriftSteerScale = so.FindProperty("highSpeedDriftSteerScale");
         handbrakeGrip = so.FindProperty("handbrakeGrip");
         handbrakeBrakeStrength = so.FindProperty("handbrakeBrakeStrength");
         handbrakeSpinLimit = so.FindProperty("handbrakeSpinLimit");
@@ -121,10 +138,6 @@ public class PrometeoEditor : Editor
         useUI = so.FindProperty("useUI");
         carSpeedText = so.FindProperty("carSpeedText");
 
-        useSounds = so.FindProperty("useSounds");
-        carEngineSound = so.FindProperty("carEngineSound");
-        tireScreechSound = so.FindProperty("tireScreechSound");
-
         useTouchControls = so.FindProperty("useTouchControls");
         throttleButton = so.FindProperty("throttleButton");
         reverseButton = so.FindProperty("reverseButton");
@@ -142,9 +155,9 @@ public class PrometeoEditor : Editor
         GUILayout.Label("CAR SETUP", EditorStyles.boldLabel);
         GUILayout.Space(10);
 
-        maxSpeed.intValue = EditorGUILayout.IntSlider("Max Speed:", maxSpeed.intValue, 20, 220);
+        maxSpeed.intValue = EditorGUILayout.IntSlider("Max Speed:", maxSpeed.intValue, 20, 325);
         maxReverseSpeed.intValue = EditorGUILayout.IntSlider("Max Reverse Speed:", maxReverseSpeed.intValue, 10, 120);
-        accelerationMultiplier.intValue = EditorGUILayout.IntSlider("Acceleration Multiplier:", accelerationMultiplier.intValue, 1, 10);
+        accelerationMultiplier.intValue = EditorGUILayout.IntSlider("Acceleration Multiplier:", accelerationMultiplier.intValue, 1, 20);
         maxSteeringAngle.intValue = EditorGUILayout.IntSlider("Max Steering Angle:", maxSteeringAngle.intValue, 10, 45);
         steeringSpeed.floatValue = EditorGUILayout.Slider("Steering Speed:", steeringSpeed.floatValue, 0.1f, 1f);
         brakeForce.intValue = EditorGUILayout.IntSlider("Brake Force:", brakeForce.intValue, 100, 600);
@@ -155,19 +168,24 @@ public class PrometeoEditor : Editor
         EditorGUILayout.PropertyField(bodyMassCenter, new GUIContent("Mass Center of Car: "));
 
         GUILayout.Space(25);
-        GUILayout.Label("GEARBOX (7 FORWARD + 1 REVERSE)", EditorStyles.boldLabel);
+        GUILayout.Label("GEARBOX (458 DCT)", EditorStyles.boldLabel);
         GUILayout.Space(10);
 
         numberOfGears.intValue = EditorGUILayout.IntSlider("Forward Gears:", numberOfGears.intValue, 1, 10);
-        gearShiftSpeed.floatValue = EditorGUILayout.Slider("Gear Shift Speed:", gearShiftSpeed.floatValue, 0.5f, 15f);
-        minTimeInGear.floatValue = EditorGUILayout.Slider("Min Time In Gear (s):", minTimeInGear.floatValue, 0.15f, 2.5f);
-        midGearShiftDelay.floatValue = EditorGUILayout.Slider("Mid Gear (2-4) Delay:", midGearShiftDelay.floatValue, 0.8f, 3.0f);
+        maxRpm.intValue = EditorGUILayout.IntSlider("Redline (Max RPM):", maxRpm.intValue, 6000, 11000);
+        finalDriveRatio.floatValue = EditorGUILayout.Slider("Final Drive Ratio:", finalDriveRatio.floatValue, 2.5f, 7.0f);
+        dctShiftTime.floatValue = EditorGUILayout.Slider("DCT Shift Time (s):", dctShiftTime.floatValue, 0.04f, 0.25f);
+        upshiftRpmThreshold.floatValue = EditorGUILayout.Slider("Upshift RPM Ratio:", upshiftRpmThreshold.floatValue, 0.80f, 0.99f);
+        downshiftRpmThreshold.floatValue = EditorGUILayout.Slider("Downshift RPM Ratio:", downshiftRpmThreshold.floatValue, 0.42f, 0.72f);
         gearShiftTorqueBoost.floatValue = EditorGUILayout.Slider("Low Gear Torque Boost:", gearShiftTorqueBoost.floatValue, 0.2f, 2.5f);
+        highSpeedDragCurve.floatValue = EditorGUILayout.Slider("High Speed Taper:", highSpeedDragCurve.floatValue, 0.0f, 3.0f);
         EditorGUILayout.PropertyField(logGearChanges, new GUIContent("Log Gear To Console:"));
+        EditorGUILayout.PropertyField(showOnScreenHud, new GUIContent("Show On-Screen HUD:"));
 
         if (Application.isPlaying)
         {
-            EditorGUILayout.HelpBox($"Aktif Vites: {controller.currentGearLabel} | Devir (RPM): %{Mathf.RoundToInt(controller.normalizedRpm * 100f)}", MessageType.Info);
+            int liveRpm = Mathf.RoundToInt(controller.normalizedRpm * controller.maxRpm);
+            EditorGUILayout.HelpBox($"Aktif Vites: {controller.currentGearLabel} | Devir: {liveRpm} / {controller.maxRpm} RPM", MessageType.Info);
         }
 
         GUILayout.Space(25);
@@ -182,7 +200,14 @@ public class PrometeoEditor : Editor
         launchSpinVisualSpeed.floatValue = EditorGUILayout.Slider("Launch Spin Visual Speed:", launchSpinVisualSpeed.floatValue, 0f, 2500f);
         launchBlendSpeed.floatValue = EditorGUILayout.Slider("Launch Blend Speed:", launchBlendSpeed.floatValue, 0.5f, 12f);
         counterSteerAssist.floatValue = EditorGUILayout.Slider("Counter Steer Assist:", counterSteerAssist.floatValue, 0f, 3f);
+        driftRearGripFloor.floatValue = EditorGUILayout.Slider("Drift Rear Grip Floor:", driftRearGripFloor.floatValue, 0.2f, 1.2f);
+        maxDriftSlipAngleDeg.floatValue = EditorGUILayout.Slider("Max Drift Slip Angle (deg):", maxDriftSlipAngleDeg.floatValue, 20f, 75f);
+        slipAngleProtectionStrength.floatValue = EditorGUILayout.Slider("Slip Angle Protection:", slipAngleProtectionStrength.floatValue, 0f, 15f);
+        maxDriftYawSpeed.floatValue = EditorGUILayout.Slider("Max Drift Yaw Speed:", maxDriftYawSpeed.floatValue, 0.6f, 3.5f);
+        antiSpinYawDamping.floatValue = EditorGUILayout.Slider("Anti-Spin Yaw Damping:", antiSpinYawDamping.floatValue, 0f, 12f);
+        driftSteerAngleBonus.floatValue = EditorGUILayout.Slider("Drift Steer Angle Bonus:", driftSteerAngleBonus.floatValue, 0f, 25f);
         highSpeedSteerScale.floatValue = EditorGUILayout.Slider("High Speed Steer Scale:", highSpeedSteerScale.floatValue, 0.2f, 1f);
+        highSpeedDriftSteerScale.floatValue = EditorGUILayout.Slider("High Speed Drift Steer Scale:", highSpeedDriftSteerScale.floatValue, 0.2f, 1.5f);
         handbrakeGrip.floatValue = EditorGUILayout.Slider("Handbrake Grip:", handbrakeGrip.floatValue, 0.2f, 0.85f);
         handbrakeBrakeStrength.floatValue = EditorGUILayout.Slider("Handbrake Brake Strength:", handbrakeBrakeStrength.floatValue, 0.1f, 1.5f);
         handbrakeSpinLimit.floatValue = EditorGUILayout.Slider("Handbrake Spin Limit:", handbrakeSpinLimit.floatValue, 0.8f, 4.5f);
@@ -219,16 +244,6 @@ public class PrometeoEditor : Editor
         useUI.boolValue = EditorGUILayout.BeginToggleGroup("Use UI (Speed text)?", useUI.boolValue);
         GUILayout.Space(10);
         EditorGUILayout.PropertyField(carSpeedText, new GUIContent("Speed Text (UI): "));
-        EditorGUILayout.EndToggleGroup();
-
-        GUILayout.Space(25);
-        GUILayout.Label("SOUNDS", EditorStyles.boldLabel);
-        GUILayout.Space(10);
-
-        useSounds.boolValue = EditorGUILayout.BeginToggleGroup("Use sounds (car sounds)?", useSounds.boolValue);
-        GUILayout.Space(10);
-        EditorGUILayout.PropertyField(carEngineSound, new GUIContent("Car Engine Sound: "));
-        EditorGUILayout.PropertyField(tireScreechSound, new GUIContent("Tire Screech Sound: "));
         EditorGUILayout.EndToggleGroup();
 
         GUILayout.Space(25);

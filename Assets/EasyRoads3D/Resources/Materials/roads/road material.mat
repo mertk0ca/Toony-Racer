@@ -30,7 +30,7 @@ Material:
     RenderType: Transparent
   disabledShaderPasses:
   - TransparentBackface
-  m_LockedProperties: 
+  m_LockedProperties: _BumpScale
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
@@ -100,7 +100,7 @@ Material:
     - _AlphaToMask: 0
     - _AlphaToMaskInspectorValue: 0
     - _BlendMode: 0
-    - _BumpScale: 1
+    - _BumpScale: 3
     - _ConservativeDepthOffsetEnable: 1
     - _CullMode: 2
     - _CullModeForward: 2
@@ -118,10 +118,10 @@ Material:
     - _Glossiness: 0.5
     - _GlossyReflections: 1
     - _MainMetallicPower: 0
-    - _MainSmoothnessPower: 1
+    - _MainSmoothnessPower: 0.38
     - _Metallic: 0
     - _Mode: 0
-    - _OcclusionStrength: 1
+    - _OcclusionStrength: 0
     - _OffsetFactor: -1
     - _OffsetUnit: -1
     - _OpaqueCullMode: 2
