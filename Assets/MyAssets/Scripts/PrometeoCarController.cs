@@ -192,6 +192,18 @@ public class PrometeoCarController : MonoBehaviour
         0.69f  // 7. Vites: Uzun yol / Overdrive
     };
 
+    // Monotonik vites uzatma carpanlari: ust vitesin efektif orani asla alt vitese yaklasmaz, vites atlamaz
+    static readonly float[] GearPaceMultipliers = new float[]
+    {
+        1.00f, // 1. Vites (efektif: 3.08)
+        0.86f, // 2. Vites (efektif: 1.88)
+        0.88f, // 3. Vites (efektif: 1.43)
+        0.93f, // 4. Vites (efektif: 1.20)
+        0.96f, // 5. Vites (efektif: 0.99)
+        0.98f, // 6. Vites (efektif: 0.82)
+        1.00f  // 7. Vites (efektif: 0.69)
+    };
+
     Rigidbody carRigidbody;
     float steeringAxis;
     float throttleAxis;
@@ -215,6 +227,10 @@ public class PrometeoCarController : MonoBehaviour
     bool rearWheelsLocked = false;
     Quaternion lockedRearLeftLocalRot;
     Quaternion lockedRearRightLocalRot;
+
+    // Patinaj ve kesici (rev limiter) RPM degiskenleri
+    float wheelspinRpmBoostNorm = 0f;
+    float revLimiterPhase = 0f;
 
     int lastLoggedGear = int.MinValue;
     float timeSpentInCurrentGear = 0f;
@@ -263,6 +279,8 @@ public class PrometeoCarController : MonoBehaviour
         currentGearLabel = "1";
         timeSpentInCurrentGear = 0f;
         shiftCutTimer = 0f;
+        wheelspinRpmBoostNorm = 0f;
+        revLimiterPhase = 0f;
         activeMotorPowerMultiplier = ComputeTargetMotorPowerMultiplier();
         LogGearIfChanged(true);
 
@@ -366,13 +384,37 @@ public class PrometeoCarController : MonoBehaviour
         float radius = (rearLeftCollider != null && rearLeftCollider.radius > 0.05f) ? rearLeftCollider.radius : 0.35f;
         float groundWheelRpm = (Mathf.Abs(localVelocityZ) / (2f * Mathf.PI * radius)) * 60f;
 
-        return Mathf.Max(avgWheelRpm, groundWheelRpm);
+        float spinBoostFactor = 1f;
+        if (postHandbrakeWheelspinTimer > 0f)
+        {
+            spinBoostFactor += Mathf.Clamp01(postHandbrakeWheelspinTimer / 1.15f) * 1.1f;
+        }
+        if (isLaunchSpinning)
+        {
+            spinBoostFactor += 0.85f;
+        }
+        if (isDrifting || driftingAxis > 0.02f)
+        {
+            spinBoostFactor += 0.75f;
+        }
+
+        return Mathf.Max(avgWheelRpm * spinBoostFactor, groundWheelRpm * (spinBoostFactor > 1f ? spinBoostFactor : 1f));
+    }
+
+    float GetGearPaceMultiplier(int gearIndex)
+    {
+        if (gearIndex >= 0 && gearIndex < GearPaceMultipliers.Length)
+        {
+            return GearPaceMultipliers[gearIndex];
+        }
+        return 1.0f;
     }
 
     float ComputeGearRpmNorm(int gearIndex, float rearWheelRpm)
     {
         int idx = Mathf.Clamp(gearIndex, 0, gearRatios.Length - 1);
-        float rawEngineRpm = rearWheelRpm * gearRatios[idx] * finalDriveRatio * driveScaleToMaxSpeed;
+        float paceMult = GetGearPaceMultiplier(idx);
+        float rawEngineRpm = rearWheelRpm * gearRatios[idx] * finalDriveRatio * driveScaleToMaxSpeed * paceMult;
         return Mathf.Clamp01(rawEngineRpm / Mathf.Max(1000f, maxRpm));
     }
 
@@ -503,18 +545,40 @@ public class PrometeoCarController : MonoBehaviour
 
     void UpdateWheelAndGearRpm(float rearWheelRpm, bool fwdHeld, bool revHeld, bool gearLockedByDrift)
     {
-        float idleNorm = 1100f / Mathf.Max(6000f, maxRpm);
+        float idleNorm = 900f / Mathf.Max(6000f, maxRpm);
         float targetNormRpm;
+
+        // Tekerlekler sardiginda / patinaj cektiginde / el freni birakildiginda gaza basiliyorsa devir kesiciye firlar
+        bool wheelSpinningNow = postHandbrakeWheelspinTimer > 0f || isLaunchSpinning || isDrifting || driftingAxis > 0.02f || gearLockedByDrift;
+        bool gasPressed = fwdHeld || revHeld;
+
+        if (wheelSpinningNow && gasPressed)
+        {
+            float desiredSpinBoost = 1f;
+            if (postHandbrakeWheelspinTimer > 0f)
+            {
+                desiredSpinBoost = Mathf.Max(desiredSpinBoost, 0.75f + Mathf.Clamp01(postHandbrakeWheelspinTimer / 1.15f) * 0.25f);
+            }
+            wheelspinRpmBoostNorm = Mathf.MoveTowards(wheelspinRpmBoostNorm, desiredSpinBoost, Time.deltaTime * 9f);
+        }
+        else
+        {
+            wheelspinRpmBoostNorm = Mathf.MoveTowards(wheelspinRpmBoostNorm, 0f, Time.deltaTime * 4.5f);
+        }
 
         if (currentGear == 0)
         {
-            targetNormRpm = (fwdHeld || revHeld) ? 0.45f : idleNorm;
+            targetNormRpm = gasPressed ? 0.55f : idleNorm;
         }
         else if (currentGear == -1)
         {
             float revRatio = 3.25f;
             float rawRevRpm = rearWheelRpm * revRatio * finalDriveRatio * driveScaleToMaxSpeed;
-            targetNormRpm = Mathf.Clamp(rawRevRpm / Mathf.Max(6000f, maxRpm), idleNorm, 0.90f);
+            targetNormRpm = Mathf.Clamp(rawRevRpm / Mathf.Max(6000f, maxRpm), idleNorm, 0.96f);
+            if (wheelspinRpmBoostNorm > 0.05f && revHeld)
+            {
+                targetNormRpm = Mathf.Max(targetNormRpm, Mathf.Lerp(targetNormRpm, 0.985f, wheelspinRpmBoostNorm));
+            }
         }
         else
         {
@@ -522,21 +586,40 @@ public class PrometeoCarController : MonoBehaviour
             float gearRpmNorm = ComputeGearRpmNorm(idx, rearWheelRpm);
             gearRpmNorm = Mathf.Max(idleNorm, gearRpmNorm);
 
-            if (gearLockedByDrift && fwdHeld)
+            if (wheelspinRpmBoostNorm > 0.01f && fwdHeld)
+            {
+                // Sarma sirasinda devir kesici bandina (0.985) hizla cikar
+                float spinTargetRpm = Mathf.Lerp(gearRpmNorm, 0.985f, wheelspinRpmBoostNorm);
+                gearRpmNorm = Mathf.Max(gearRpmNorm, spinTargetRpm);
+            }
+            else if (gearLockedByDrift && fwdHeld)
             {
                 float driftWheelRpm = ComputeGearRpmNorm(Mathf.Max(0, idx - 1), rearWheelRpm);
-                gearRpmNorm = Mathf.Clamp(Mathf.Max(gearRpmNorm, driftWheelRpm), 0.55f, 0.98f);
+                gearRpmNorm = Mathf.Clamp(Mathf.Max(gearRpmNorm, driftWheelRpm), 0.75f, 0.985f);
             }
 
-            if (!fwdHeld && bodySpeedKmh < 4f)
+            if (!fwdHeld && bodySpeedKmh < 4f && wheelspinRpmBoostNorm < 0.05f)
             {
                 gearRpmNorm = idleNorm;
             }
 
-            targetNormRpm = Mathf.Clamp01(gearRpmNorm);
+            targetNormRpm = Mathf.Clamp(gearRpmNorm, 0f, 0.992f);
         }
 
-        float rpmLerpSpeed = shiftCutTimer > 0f ? 28f : (fwdHeld ? 16f : 7f);
+        // Kesici (Rev Limiter) etkisi: gaz basiliyken RPM kesici sinirina ulastiginda kesici gibi vurur
+        float limiterThreshold = Mathf.Max(0.92f, upshiftRpmThreshold);
+        if (gasPressed && targetNormRpm >= limiterThreshold && currentGear != 0)
+        {
+            revLimiterPhase += Time.deltaTime * 54f;
+            float limiterCut = Mathf.Abs(Mathf.Sin(revLimiterPhase)) * 0.065f;
+            targetNormRpm = Mathf.Clamp(0.992f - limiterCut, 0.87f, 0.995f);
+        }
+        else
+        {
+            revLimiterPhase = 0f;
+        }
+
+        float rpmLerpSpeed = shiftCutTimer > 0f ? 28f : (wheelspinRpmBoostNorm > 0.1f && gasPressed ? 32f : (fwdHeld ? 16f : 7f));
         normalizedRpm = Mathf.Lerp(normalizedRpm, targetNormRpm, Time.deltaTime * rpmLerpSpeed);
     }
 
@@ -551,6 +634,12 @@ public class PrometeoCarController : MonoBehaviour
         if (shiftCutTimer > 0f)
         {
             return 0.10f;
+        }
+
+        // Kesiciye girildiginde torkun kesici ritmiyle hafif dalgalanmasi
+        if (normalizedRpm >= 0.94f && revLimiterPhase > 0f)
+        {
+            return Mathf.Sin(revLimiterPhase) > 0f ? 0.95f : 0.25f;
         }
 
         int idx = Mathf.Clamp(currentGear - 1, 0, maxGears - 1);
@@ -621,8 +710,9 @@ public class PrometeoCarController : MonoBehaviour
 
         float displaySpeed = Mathf.Max(0f, bodySpeedKmh);
         int rpmDisplay = Mathf.RoundToInt(normalizedRpm * maxRpm);
+        bool isRevLimiting = normalizedRpm >= Mathf.Max(0.92f, upshiftRpmThreshold);
 
-        Rect boxRect = new Rect(20f, Screen.height - 96f, 220f, 76f);
+        Rect boxRect = new Rect(20f, Screen.height - 96f, 235f, 76f);
         GUI.Box(boxRect, GUIContent.none);
 
         GUIStyle speedStyle = new GUIStyle(GUI.skin.label)
@@ -639,10 +729,10 @@ public class PrometeoCarController : MonoBehaviour
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft
         };
-        subStyle.normal.textColor = new Color(0.85f, 0.9f, 0.95f);
+        subStyle.normal.textColor = isRevLimiting ? new Color(1f, 0.25f, 0.25f) : new Color(0.85f, 0.9f, 0.95f);
 
-        GUI.Label(new Rect(32f, Screen.height - 90f, 195f, 34f), $"{Mathf.RoundToInt(displaySpeed)} km/h", speedStyle);
-        GUI.Label(new Rect(32f, Screen.height - 54f, 195f, 24f), $"Vites: {currentGearLabel}   |   {rpmDisplay} RPM", subStyle);
+        GUI.Label(new Rect(32f, Screen.height - 90f, 210f, 34f), $"{Mathf.RoundToInt(displaySpeed)} km/h", speedStyle);
+        GUI.Label(new Rect(32f, Screen.height - 54f, 210f, 24f), $"Vites: {currentGearLabel}   |   {rpmDisplay} RPM", subStyle);
     }
 
     void Update()
@@ -852,9 +942,10 @@ public class PrometeoCarController : MonoBehaviour
             carRigidbody.angularVelocity = angVel;
         }
 
-        if (!isTractionLocked && isLaunchSpinning && launchSpinVisualSpeed > 0f)
+        if (!isTractionLocked && (isLaunchSpinning || postHandbrakeWheelspinTimer > 0f) && launchSpinVisualSpeed > 0f)
         {
-            extraRearSpinAngle = (extraRearSpinAngle + launchSpinDirection * launchSpinVisualSpeed * Time.deltaTime) % 360f;
+            float spinMult = postHandbrakeWheelspinTimer > 0f ? Mathf.Clamp01(postHandbrakeWheelspinTimer / 1.15f) : 1f;
+            extraRearSpinAngle = (extraRearSpinAngle + launchSpinDirection * launchSpinVisualSpeed * spinMult * Time.deltaTime) % 360f;
         }
         else
         {
@@ -1018,7 +1109,7 @@ public class PrometeoCarController : MonoBehaviour
           ? reversePTI.buttonPressed
           : Input.GetKey(KeyCode.S);
 
-        bool inPostHandbrakeWheelspin = launchSpinEnabled && postHandbrakeWheelspinTimer > 0f && absSpeed < Mathf.Max(launchSpinSpeed * 2.5f, 65f);
+        bool inPostHandbrakeWheelspin = launchSpinEnabled && postHandbrakeWheelspinTimer > 0f && absSpeed < Mathf.Max(launchSpinSpeed * 3.0f, 85f);
         bool inLaunch = launchSpinEnabled && ((throttleHeld && absSpeed > 0.25f && absSpeed < launchSpinSpeed) || inPostHandbrakeWheelspin);
         bool steeringDuringLaunch = inLaunch && Mathf.Abs(steeringAxis) > 0.15f;
 

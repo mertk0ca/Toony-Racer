@@ -47,6 +47,15 @@ public class CameraFollow : MonoBehaviour
     public float shiftFovPulse = -2.4f;        // Vites büyürken kısa FOV düşüşü/toparlanması (deg)
     public float shiftPulseDuration = 0.24f;   // Vites tepkisinin sönüm süresi (sn)
 
+    [Header("Egzoz Patlama Sallanması")]
+    public bool enableExhaustShake = true;
+    [Range(0f, 4f)]
+    public float exhaustShakeIntensity = 1.15f;
+    [Range(0.08f, 0.50f)]
+    public float exhaustShakeDuration = 0.18f;
+    [Range(15f, 65f)]
+    public float exhaustShakeFrequency = 38f;
+
     private float currentYaw;
     private float yawVelocity;
     private float currentHeight;
@@ -66,16 +75,31 @@ public class CameraFollow : MonoBehaviour
     private float shiftPulseTimer;
     private float shiftPulseDirection; // +1 upshift, -1 downshift
 
+    // Egzoz patlama sarsıntı durumu
+    private float shakeTimer;
+    private float shakeSeed;
+
     private void Start()
     {
         ResolveReferences();
         ResolveCamera();
         LockCursor(true);
+        shakeSeed = Random.Range(0f, 100f);
     }
 
     private void OnDisable()
     {
         LockCursor(false);
+    }
+
+    public void TriggerExhaustShake(float strengthMultiplier = 1f)
+    {
+        if (!enableExhaustShake || exhaustShakeIntensity <= 0.001f)
+            return;
+
+        float clampedMult = Mathf.Clamp(strengthMultiplier, 0.35f, 2f);
+        shakeTimer = Mathf.Max(shakeTimer, exhaustShakeDuration * clampedMult);
+        shakeSeed = Random.Range(0f, 100f);
     }
 
     private void ResolveReferences()
@@ -145,7 +169,6 @@ public class CameraFollow : MonoBehaviour
 
         if (gear != lastObservedGear)
         {
-            // Sadece ileri vitesler arası geçişlerde belirgin tepki üret (N/R geçişlerinde boğmasın)
             if (lastObservedGear > 0 && gear > 0)
             {
                 shiftPulseDirection = gear > lastObservedGear ? 1f : -1f;
@@ -168,7 +191,6 @@ public class CameraFollow : MonoBehaviour
         }
 
         float normalizedRemaining = Mathf.Clamp01(shiftPulseTimer / shiftPulseDuration);
-        // Başlangıçta hızlı vurgu, sonunda yumuşak sönüm
         return Mathf.Sin(normalizedRemaining * Mathf.PI) * normalizedRemaining;
     }
 
@@ -196,7 +218,6 @@ public class CameraFollow : MonoBehaviour
             {
                 if (!isFreeLooking)
                 {
-                    // Serbest bakışa geçerken mevcut kamera açısını dünya yaw'ı olarak kilitle
                     worldOrbitYaw = currentYaw;
                     isFreeLooking = true;
                 }
@@ -213,7 +234,6 @@ public class CameraFollow : MonoBehaviour
             idleTimer += Time.deltaTime;
             if (idleTimer >= returnDelay)
             {
-                // Otomatik dönüş başladığında mevcut dünya yaw'ını currentYaw'a aktar ve arabaya hizala
                 currentYaw = worldOrbitYaw;
                 orbitPitchOffset = Mathf.LerpAngle(orbitPitchOffset, 0f, returnSpeed * Time.deltaTime);
                 isFreeLooking = false;
@@ -255,6 +275,11 @@ public class CameraFollow : MonoBehaviour
         UpdateGearShiftPulse();
         float pulseEnvelope = GetShiftPulseEnvelope();
 
+        if (shakeTimer > 0f)
+        {
+            shakeTimer = Mathf.Max(0f, shakeTimer - Time.deltaTime);
+        }
+
         Vector3 carForward = target.forward;
         carForward.y = 0f;
         if (carForward.sqrMagnitude < 0.0001f)
@@ -265,7 +290,6 @@ public class CameraFollow : MonoBehaviour
 
         float desiredYaw = Mathf.Atan2(carForward.x, carForward.z) * Mathf.Rad2Deg + yawOffset;
 
-        // Drift sırasında burun yönü ile gidiş yönünü harmanla
         if (targetRigidbody != null)
         {
 #if UNITY_6000_0_OR_NEWER
@@ -307,7 +331,6 @@ public class CameraFollow : MonoBehaviour
         float activeYaw;
         if (isFreeLooking)
         {
-            // Serbest bakışta arabanın dönüşü kamerayı sürüklemez; dünya açısı sabit kalır
             activeYaw = worldOrbitYaw;
         }
         else
@@ -321,7 +344,6 @@ public class CameraFollow : MonoBehaviour
         float distanceShiftDelta = 0f;
         if (enableGearShiftFeel && pulseEnvelope > 0f)
         {
-            // Vites büyüyünce (+1) kamera hafif geri çekilir, küçülünce (-1) hafif yaklaşır
             distanceShiftDelta = shiftPulseDirection > 0f
                 ? upshiftKickBack * pulseEnvelope
                 : -downshiftSurge * pulseEnvelope;
@@ -335,6 +357,25 @@ public class CameraFollow : MonoBehaviour
             float pitchDelta = -shiftPulseDirection * shiftPitchKick * pulseEnvelope;
             float rollDelta = shiftPulseDirection * (shiftPitchKick * 0.45f) * pulseEnvelope;
             transform.Rotate(pitchDelta, 0f, rollDelta, Space.Self);
+        }
+
+        if (enableExhaustShake && shakeTimer > 0f && exhaustShakeDuration > 0.001f)
+        {
+            float shakeNorm = Mathf.Clamp01(shakeTimer / exhaustShakeDuration);
+            float envelope = Mathf.Sin(shakeNorm * Mathf.PI);
+            float t = Time.time * exhaustShakeFrequency;
+
+            float nx = (Mathf.PerlinNoise(shakeSeed, t) * 2f - 1f);
+            float ny = (Mathf.PerlinNoise(shakeSeed + 17.3f, t * 1.15f) * 2f - 1f);
+            float nz = (Mathf.PerlinNoise(shakeSeed + 41.7f, t * 1.35f) * 2f - 1f);
+
+            float shakePitch = ny * exhaustShakeIntensity * 1.6f * envelope;
+            float shakeYaw = nx * exhaustShakeIntensity * 1.6f * envelope;
+            float shakeRoll = nz * exhaustShakeIntensity * 1.2f * envelope;
+
+            transform.Rotate(shakePitch, shakeYaw, shakeRoll, Space.Self);
+            transform.position += transform.right * (nx * 0.045f * exhaustShakeIntensity * envelope)
+                                + transform.up * (ny * 0.03f * exhaustShakeIntensity * envelope);
         }
 
         UpdateFov(pulseEnvelope);

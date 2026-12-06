@@ -1308,6 +1308,7 @@ GameObject:
   m_Component:
   - component: {fileID: 306216197}
   - component: {fileID: 306216196}
+  - component: {fileID: 306216198}
   m_Layer: 0
   m_Name: CarEngine
   m_TagString: Untagged
@@ -1427,6 +1428,24 @@ Transform:
   m_Children: []
   m_Father: {fileID: 3940934207974167714}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &306216198
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 306216195}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 41dbf9a820be7454fb456b31ecafed8c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ferrari458Synth
+  screamIntensity: 0.68
+  crackleIntensity: 0.65
+  bassDepth: 0.55
+  masterGain: 1
+  minRpm: 400
+  maxRpm: 9000
 --- !u!4 &320572456 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 15fab1c896a1e8343b265bbc4c8795ff, type: 3}
@@ -40936,6 +40955,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 649325266}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &674523661
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 674523662}
+  m_Layer: 0
+  m_Name: exhaust_R
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &674523662
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 674523661}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.475, y: 0.564, z: -2.39}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3940934207974167714}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &675612104
 GameObject:
   m_ObjectHideFlags: 0
@@ -43025,6 +43075,37 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 631300304}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1046823322
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1046823323}
+  m_Layer: 0
+  m_Name: exhaust_L
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1046823323
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1046823322}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.475, y: 0.564, z: -2.39}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3940934207974167714}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1069833335 stripped
 GameObject:
@@ -45320,7 +45401,7 @@ AudioSource:
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: f632e2ace80a32e47a2c531f64901a50, type: 3}
-  m_PlayOnAwake: 1
+  m_PlayOnAwake: 0
   m_Volume: 0.5
   m_Pitch: 1
   Loop: 0
@@ -46118,6 +46199,10 @@ MonoBehaviour:
   shiftPitchKick: 0.25
   shiftFovPulse: -1.5
   shiftPulseDuration: 0.5
+  enableExhaustShake: 0
+  exhaustShakeIntensity: 0.55
+  exhaustShakeDuration: 0.12
+  exhaustShakeFrequency: 34
 --- !u!4 &1826749765 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: d82d9438a29f9b1488e4f16e6f2bf102, type: 3}
@@ -47722,11 +47807,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: -6879514106582947941, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
   m_PrefabInstance: {fileID: 3940934208282154301}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &1600480559283466919 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -3896653247000267449, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
-  m_PrefabInstance: {fileID: 3940934208282154301}
-  m_PrefabAsset: {fileID: 0}
 --- !u!23 &1879798380480151823 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 3217646435252573234, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
@@ -47757,11 +47837,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 1456968044150746055, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
   m_PrefabInstance: {fileID: 3940934208282154301}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &2488575793620631291 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 8408110979618521711, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
-  m_PrefabInstance: {fileID: 3940934208282154301}
-  m_PrefabAsset: {fileID: 0}
 --- !u!23 &2780857577461531481 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -8059589608392124828, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
@@ -47770,11 +47845,6 @@ MeshRenderer:
 --- !u!1 &3168620562015931784 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 2109990665443252405, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
-  m_PrefabInstance: {fileID: 3940934208282154301}
-  m_PrefabAsset: {fileID: 0}
---- !u!4 &3168620562015931785 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -8814431088723876658, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
   m_PrefabInstance: {fileID: 3940934208282154301}
   m_PrefabAsset: {fileID: 0}
 --- !u!23 &3376147873687727158 stripped
@@ -47958,7 +48028,6 @@ GameObject:
   - component: {fileID: 3940934207974167717}
   - component: {fileID: 1964837194}
   - component: {fileID: 1964837196}
-  - component: {fileID: 3940934207974167719}
   - component: {fileID: 3940934207974167718}
   m_Layer: 0
   m_Name: 488_PARENT
@@ -47994,6 +48063,8 @@ Transform:
   - {fileID: 904865836}
   - {fileID: 1649891871}
   - {fileID: 306216197}
+  - {fileID: 674523662}
+  - {fileID: 1046823323}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 115.871, z: 0}
 --- !u!205 &3940934207974167715
@@ -48097,18 +48168,32 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CarSoundController
   carController: {fileID: 1964837191}
   carRigidbody: {fileID: 1964837196}
+  flameController: {fileID: 3940934207974167718}
+  cameraFollow: {fileID: 1823688469}
   useSounds: 1
   carEngineSound: {fileID: 306216196}
   tireScreechSound: {fileID: 1649891870}
-  maxEngineRpm: 7000
-  idleEngineRpm: 900
-  idlePitch: 0.3
-  redlinePitch: 3
+  exhaustCrackleClips:
+  - {fileID: 8300000, guid: 5602774b8af8c68469797197cde2be87, type: 3}
+  - {fileID: 8300000, guid: e4de38ca5d1fe8e4585eee500cf89ad4, type: 3}
+  - {fileID: 8300000, guid: 00ad81400d48338458c5d9e8879b2bc8, type: 3}
+  - {fileID: 8300000, guid: 17a7ddaa28e747c4d8d5f34e9429bd95, type: 3}
+  exhaustCrackleIntensity: 0.25
+  overrunMinRpmNorm: 0.48
+  minPopInterval: 0.09
+  maxPopInterval: 0.24
+  popPitchJitter: 0.06
+  maxEngineRpm: 9000
+  idleEngineRpm: 400
+  idlePitch: 0.1
+  redlinePitch: 3.2
   engineMaxVolume: 0.2
   screechMaxVolume: 0.2
-  upshiftDropFactor: 0.61
-  rpmClimbSpeed: 9
-  rpmDropSpeed: 12
+  rpmSmoothTime: 0.085
+  pitchSmoothTime: 0.055
+  upshiftPitchDip: 0.07
+  downshiftBoostAmount: 0.16
+  downshiftDecayTime: 0.42
   coastRpmDropSpeed: 1.8
   coastPitchDropSpeed: 1.35
 --- !u!114 &3940934207974167718
@@ -48118,115 +48203,21 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3940934207974167712}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b871ebf24d6552d4e84a2e68389e9f67, type: 3}
+  m_Script: {fileID: 11500000, guid: f5b01ffe0c0ddd84da71a711d5290a52, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Ferrari458Audio
-  idleSource: {fileID: 306216196}
-  midRpmSource: {fileID: 306216196}
-  highRpmSource: {fileID: 306216196}
-  offThrottleSource: {fileID: 306216196}
-  exhaustPopSource: {fileID: 0}
-  tireScreechSource: {fileID: 1649891870}
-  tireScreechVolume: 0.7
-  tireScreechMinSpeed: 12
-  masterVolume: 1
-  offThrottleMix: 0.65
-  smoothSpeed: 14
-  popMinRpm: 5200
-  popCooldown: 0.22
---- !u!114 &3940934207974167719
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3940934207974167712}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eef3604781f26814d9ef4fe7aed96f4b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Ferrari458Controller
-  frontLeftWheel: {fileID: 1288288036}
-  frontRightWheel: {fileID: 846555800}
-  rearLeftWheel: {fileID: 685146003}
-  rearRightWheel: {fileID: 1781931004}
-  frontLeftMesh: {fileID: 3168620562015931785}
-  frontRightMesh: {fileID: 1600480559283466919}
-  rearLeftMesh: {fileID: 2488575793620631291}
-  rearRightMesh: {fileID: 9156287349426019240}
-  useEffects: 1
-  RLWParticleSystem: {fileID: 1828554777}
-  RRWParticleSystem: {fileID: 1311207428}
-  RLWTireSkid: {fileID: 1967934125}
-  RRWTireSkid: {fileID: 904865837}
-  maxSpeed: 325
-  maxReverseSpeed: 50
-  accelerationMultiplier: 10
-  maxSteeringAngle: 30
-  steeringSpeed: 1
-  brakeForce: 600
-  brakeBuildSpeed: 10
-  trailBrakeMinFactor: 0.55
-  decelerationMultiplier: 1
-  driftMultiplier: 10
-  massCenterOfCar: {x: 0, y: -0.35, z: 0}
-  centerOfMassObject: {fileID: 3940934207974167714}
-  curbWeight1485or300: 300
-  forwardGears: 7
-  redlineMaxRpm: 9000
-  idleRpm: 950
-  finalDriveRatio: 5.14
-  dctShiftTime: 0.065
-  upshiftRpmRatio: 0.96
-  downshiftRpmRatio: 0.56
-  aeroDragFactor: 0.75
-  logGearToConsole: 1
-  showOnScreenHud: 1
-  roadGrip: 1.4
-  launchSpin: 1
-  launchSpinSpeed: 35
-  launchGrip: 0.6
-  launchSteerKick: 0.1
-  launchSpinVisualSpeed: 1100
-  launchBlendSpeed: 1
-  counterSteerAssist: 1
-  driftRearGripFloor: 0.62
-  maxDriftSlipAngleDeg: 42
-  slipAngleProtectionStrength: 8.5
-  maxDriftYawSpeed: 1.55
-  antiSpinYawDamping: 5.5
-  driftSteerAngleBonus: 10
-  highSpeedSteerScale: 0.6
-  highSpeedDriftSteerScale: 0.92
-  handbrakeGrip: 0.42
-  handbrakeBrakeStrength: 0.1
-  handbrakeSpinLimit: 2.5
-  torqueCurve:
-    serializedVersion: 2
-    m_Curve: []
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  revLimiterCutRPM: 9200
-  engineInertia: 0.25
-  engineBraking: 0.15
-  torqueMultiplier: 0.45
-  differentialLockRatio: 0.45
-  f1TracEnabled: 1
-  tractionControlSlipLimit: 0.15
-  dragCoefficient: 0.33
-  frontalArea: 2.02
-  enableDownforce: 1
-  maxDownforceNewton: 1800
-  handbrakeTorque: 5500
-  currentRPM: 0
-  currentGear: 1
-  currentSpeedKmh: 0
-  isShifting: 0
-  isDrifting: 0
-  isTractionLocked: 0
+  m_EditorClassIdentifier: Assembly-CSharp::ExhaustFlameController
+  flamePrefab: {fileID: 3599447086356864173, guid: 56f02590ce7db2347803864c84dd78d3, type: 3}
+  exhaustTips:
+  - {fileID: 674523662}
+  - {fileID: 1046823323}
+  destroyDelay: 0.22
+  minCooldown: 0.06
+  attachToExhaust: 1
+  flameStartDelay: 0.04
+  lightFadeInTime: 0.03
+  lightFadeOutTime: 0.11
 --- !u!1001 &3940934208275561698
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -48656,11 +48647,6 @@ MeshRenderer:
 --- !u!1 &9156287349426019239 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5305425204693372570, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
-  m_PrefabInstance: {fileID: 3940934208282154301}
-  m_PrefabAsset: {fileID: 0}
---- !u!4 &9156287349426019240 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -1769398355621885252, guid: 65dd5e2569b252046b65dfcd5f89862c, type: 3}
   m_PrefabInstance: {fileID: 3940934208282154301}
   m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807

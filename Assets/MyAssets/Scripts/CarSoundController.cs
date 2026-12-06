@@ -6,60 +6,92 @@ public class CarSoundController : MonoBehaviour
     [Header("Baglantilar")]
     public PrometeoCarController carController;
     public Rigidbody carRigidbody;
+    public ExhaustFlameController flameController;
+    public CameraFollow cameraFollow;
 
     [Header("Ses Kaynaklari")]
     public bool useSounds = true;
     public AudioSource carEngineSound;
     public AudioSource tireScreechSound;
 
-    [Header("0 - 9000 RPM Devir Ayarlari (458 V8)")]
+    [Header("Egzoz Patlama Klipleri (Pop / Bang / Crackle)")]
+    public AudioClip[] exhaustCrackleClips;
+    [Tooltip("Patlama seslerinin genel siddeti")]
+    [Range(0f, 1f)]
+    public float exhaustCrackleIntensity = 0.85f;
+    [Tooltip("Gaz keserken patlama baslamasi icin minimum devir orani (0.50 = %50 devir)")]
+    [Range(0.2f, 0.9f)]
+    public float overrunMinRpmNorm = 0.50f;
+    [Tooltip("Patlamalar arasi minimum bekleme suresi (saniye)")]
+    [Range(0.08f, 1.5f)]
+    public float minPopInterval = 0.20f;
+    [Tooltip("Patlamalar arasi maksimum bekleme suresi (saniye)")]
+    [Range(0.15f, 2.0f)]
+    public float maxPopInterval = 0.45f;
+    [Tooltip("Patlamalarda dogal pitch varyasyonu (0 = sabit pitch)")]
+    [Range(0f, 0.25f)]
+    public float popPitchJitter = 0.06f;
+
+    [Header("0 - 9000 RPM Devir Ayarlari (458 F136 Flat-Plane V8)")]
     public float maxEngineRpm = 9000f;
-    public float idleEngineRpm = 1100f;
-    [Range(0.3f, 1.5f)]
-    public float idlePitch = 0.72f;
-    [Range(1.2f, 3.4f)]
+    public float idleEngineRpm = 900f;
+    [Range(0.1f, 1.5f)]
+    public float idlePitch = 0.78f;
+    [Range(1.2f, 5.0f)]
     public float redlinePitch = 2.55f;
     [Range(0.2f, 1.5f)]
     public float engineMaxVolume = 1.0f;
     [Range(0.1f, 1.5f)]
     public float screechMaxVolume = 0.85f;
 
-    [Header("DCT Vites Gecisi ve Gaz Birakma Davranisi")]
-    [Range(0.40f, 0.85f)]
-    public float upshiftDropFactor = 0.72f;
-    public float rpmClimbSpeed = 14f;
-    public float rpmDropSpeed = 18f;
-    public float coastRpmDropSpeed = 2.4f;
-    public float coastPitchDropSpeed = 1.8f;
+    [Header("Akicilik ve Vites Gecis Yumusatma")]
+    [Range(0.03f, 0.25f)]
+    public float rpmSmoothTime = 0.08f;
+    [Range(0.02f, 0.20f)]
+    public float pitchSmoothTime = 0.05f;
+    [Range(0.0f, 0.25f)]
+    public float upshiftPitchDip = 0.06f;
+    [Range(0.0f, 0.35f)]
+    public float downshiftBoostAmount = 0.18f;
+    [Range(0.15f, 0.80f)]
+    public float downshiftDecayTime = 0.42f;
+    public float coastRpmDropSpeed = 1.8f;
+    public float coastPitchDropSpeed = 2.2f;
 
-    static readonly float[] ReferenceGearRatios = new float[]
-    {
-        3.08f,
-        2.19f,
-        1.63f,
-        1.29f,
-        1.03f,
-        0.84f,
-        0.69f
-    };
+    AudioSource crackleSource;
 
     float currentRpm;
+    float rpmVelocity;
     float currentPitch;
+    float pitchVelocity;
+
     float initialEngineVolume;
     float initialScreechVolume;
     int lastGear = int.MinValue;
-    float shiftCutTimer = 0f;
-    float shiftRpmFloor = 0f;
+
+    float upshiftEffectTimer = 0f;
+    float upshiftEffectDuration = 0.08f;
+    float downshiftEffectTimer = 0f;
+
+    float crackleWindowTimer = 0f;
+    float nextPopTimer = 0f;
+    int queuedShiftPops = 0;
+    bool wasThrottleHeld = false;
+    bool overrunUsedThisLift = false;
+    int lastClipIndex = -1;
 
     void OnValidate()
     {
-        maxEngineRpm = Mathf.Clamp(maxEngineRpm, 3000f, 12000f);
+        maxEngineRpm = Mathf.Clamp(maxEngineRpm, 3000f, 11000f);
         idleEngineRpm = Mathf.Clamp(idleEngineRpm, 400f, maxEngineRpm * 0.35f);
-        idlePitch = Mathf.Clamp(idlePitch, 0.3f, 1.5f);
-        redlinePitch = Mathf.Clamp(redlinePitch, 1.2f, 3.4f);
-        upshiftDropFactor = Mathf.Clamp(upshiftDropFactor, 0.40f, 0.85f);
-        coastRpmDropSpeed = Mathf.Clamp(coastRpmDropSpeed, 0.3f, 8f);
-        coastPitchDropSpeed = Mathf.Clamp(coastPitchDropSpeed, 0.3f, 6f);
+        idlePitch = Mathf.Clamp(idlePitch, 0.1f, 1.5f);
+        redlinePitch = Mathf.Clamp(redlinePitch, 1.2f, 5.0f);
+        rpmSmoothTime = Mathf.Clamp(rpmSmoothTime, 0.03f, 0.25f);
+        pitchSmoothTime = Mathf.Clamp(pitchSmoothTime, 0.02f, 0.20f);
+        upshiftPitchDip = Mathf.Clamp(upshiftPitchDip, 0.0f, 0.25f);
+        downshiftBoostAmount = Mathf.Clamp(downshiftBoostAmount, 0.0f, 0.35f);
+        downshiftDecayTime = Mathf.Clamp(downshiftDecayTime, 0.15f, 0.80f);
+        if (maxPopInterval < minPopInterval) maxPopInterval = minPopInterval + 0.05f;
     }
 
     void Start()
@@ -69,6 +101,7 @@ public class CarSoundController : MonoBehaviour
         float effectiveMaxRpm = GetEffectiveMaxRpm();
         currentRpm = Mathf.Clamp(idleEngineRpm, 400f, effectiveMaxRpm * 0.35f);
         currentPitch = idlePitch;
+
         initialEngineVolume = carEngineSound != null ? Mathf.Max(0.05f, carEngineSound.volume) : 1f;
         initialScreechVolume = tireScreechSound != null ? Mathf.Max(0.05f, tireScreechSound.volume) : 1f;
 
@@ -77,23 +110,38 @@ public class CarSoundController : MonoBehaviour
             lastGear = carController.currentGear;
         }
 
-        if (useSounds)
-        {
-            if (carEngineSound != null)
-            {
-                carEngineSound.loop = true;
-                if (!carEngineSound.isPlaying && carEngineSound.clip != null)
-                    carEngineSound.Play();
-            }
+        SetupAudioSources();
 
-            if (tireScreechSound != null)
-            {
-                tireScreechSound.loop = true;
-            }
-        }
-        else
+        if (!useSounds)
         {
             StopAllSounds();
+        }
+    }
+
+    void SetupAudioSources()
+    {
+        if (carEngineSound != null)
+        {
+            carEngineSound.loop = true;
+            if (!carEngineSound.isPlaying && carEngineSound.clip != null)
+                carEngineSound.Play();
+        }
+
+        Transform parentForCrackle = carEngineSound != null ? carEngineSound.transform : transform;
+        GameObject child = new GameObject("ExhaustCrackleSource");
+        child.transform.SetParent(parentForCrackle, false);
+        crackleSource = child.AddComponent<AudioSource>();
+        crackleSource.playOnAwake = false;
+        crackleSource.loop = false;
+        crackleSource.volume = 1f;
+        crackleSource.spatialBlend = carEngineSound != null ? carEngineSound.spatialBlend : 0f;
+        crackleSource.minDistance = carEngineSound != null ? carEngineSound.minDistance : 1f;
+        crackleSource.maxDistance = carEngineSound != null ? carEngineSound.maxDistance : 500f;
+        crackleSource.dopplerLevel = 0f;
+
+        if (tireScreechSound != null)
+        {
+            tireScreechSound.loop = true;
         }
     }
 
@@ -102,14 +150,6 @@ public class CarSoundController : MonoBehaviour
         if (carController != null && carController.maxRpm > 0)
             return carController.maxRpm;
         return Mathf.Max(3000f, maxEngineRpm);
-    }
-
-    float GetGearRatioSafe(int gearNumber, int maxGears)
-    {
-        int idx = Mathf.Clamp(gearNumber - 1, 0, Mathf.Max(0, maxGears - 1));
-        if (idx < ReferenceGearRatios.Length)
-            return ReferenceGearRatios[idx];
-        return Mathf.Max(0.45f, ReferenceGearRatios[ReferenceGearRatios.Length - 1] * Mathf.Pow(0.84f, idx - (ReferenceGearRatios.Length - 1)));
     }
 
     void ResolveReferences()
@@ -129,6 +169,18 @@ public class CarSoundController : MonoBehaviour
             if (carRigidbody == null && carController != null)
                 carRigidbody = carController.GetComponent<Rigidbody>();
         }
+
+        if (flameController == null)
+        {
+            flameController = GetComponent<ExhaustFlameController>();
+            if (flameController == null)
+                flameController = GetComponentInChildren<ExhaustFlameController>();
+        }
+
+        if (cameraFollow == null)
+        {
+            cameraFollow = FindFirstObjectByType<CameraFollow>();
+        }
     }
 
     void Update()
@@ -142,167 +194,230 @@ public class CarSoundController : MonoBehaviour
             return;
         }
 
-        UpdateRpmAndGearShift();
-        UpdateEngineAudio();
+        bool throttleHeld = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.S);
+
+        UpdateGearTransitions(throttleHeld);
+        UpdateRpm(throttleHeld);
+        UpdateEngineAudio(throttleHeld);
+        UpdateExhaustCrackle();
         UpdateScreechAudio();
+
+        wasThrottleHeld = throttleHeld;
     }
 
-    void UpdateRpmAndGearShift()
+    void UpdateGearTransitions(bool throttleHeld)
     {
-        float maxRpm = GetEffectiveMaxRpm();
-        float idleRpm = Mathf.Clamp(idleEngineRpm, 400f, maxRpm * 0.35f);
-        int maxGears = Mathf.Max(1, carController.numberOfGears);
         int gear = carController.currentGear;
-
-        float speedKmh = 0f;
-        float lateralSlip = 0f;
-
-        if (carRigidbody != null)
-        {
-            Vector3 localVel = carController.transform.InverseTransformDirection(carRigidbody.linearVelocity);
-            speedKmh = Mathf.Max(0f, Mathf.Abs(localVel.z) * 3.6f);
-            lateralSlip = Mathf.Abs(localVel.x);
-        }
-        else
-        {
-            speedKmh = Mathf.Abs(carController.carSpeed);
-        }
 
         if (lastGear == int.MinValue)
         {
             lastGear = gear;
+            return;
         }
 
         if (gear != lastGear)
         {
+            float rpmNorm = Mathf.Clamp01(currentRpm / Mathf.Max(1000f, GetEffectiveMaxRpm()));
+
             if (lastGear > 0 && gear > 0)
             {
-                shiftCutTimer = Mathf.Clamp(carController.dctShiftTime, 0.04f, 0.25f);
-
                 if (gear > lastGear)
                 {
-                    float ratioStep = GetGearRatioSafe(gear, maxGears) / Mathf.Max(0.1f, GetGearRatioSafe(lastGear, maxGears));
-                    float ratioDrop = Mathf.Clamp(ratioStep * 1.02f, 0.58f, upshiftDropFactor);
-                    float droppedRpm = currentRpm * ratioDrop;
-                    shiftRpmFloor = Mathf.Clamp(droppedRpm, maxRpm * 0.45f, maxRpm * 0.76f);
-                    currentRpm = Mathf.Min(currentRpm, Mathf.Max(shiftRpmFloor, currentRpm * ratioDrop));
+                    downshiftEffectTimer = 0f;
+                    upshiftEffectDuration = Mathf.Clamp(carController.dctShiftTime * 1.2f, 0.055f, 0.18f);
+                    upshiftEffectTimer = upshiftEffectDuration;
+                    queuedShiftPops = 1;
+                    nextPopTimer = 0.04f;
                 }
                 else
                 {
-                    shiftRpmFloor = 0f;
-                    float ratioUp = GetGearRatioSafe(gear, maxGears) / Mathf.Max(0.1f, GetGearRatioSafe(lastGear, maxGears));
-                    currentRpm = Mathf.Clamp(Mathf.Max(currentRpm * ratioUp, maxRpm * 0.45f), idleRpm, maxRpm * 0.94f);
+                    upshiftEffectTimer = 0f;
+                    downshiftEffectTimer = downshiftDecayTime;
+                    if (rpmNorm >= 0.35f)
+                    {
+                        queuedShiftPops = Mathf.Max(queuedShiftPops, 1);
+                        nextPopTimer = 0.05f;
+                    }
                 }
             }
 
             lastGear = gear;
         }
 
-        if (shiftCutTimer > 0f)
-        {
-            shiftCutTimer = Mathf.Max(0f, shiftCutTimer - Time.deltaTime);
-            if (shiftCutTimer <= 0f)
-            {
-                shiftRpmFloor = 0f;
-            }
-        }
+        if (upshiftEffectTimer > 0f)
+            upshiftEffectTimer = Mathf.Max(0f, upshiftEffectTimer - Time.deltaTime);
 
-        bool fwdHeld = Input.GetKey(KeyCode.W);
-        bool revHeld = Input.GetKey(KeyCode.S);
-        bool throttleHeld = fwdHeld || revHeld;
-
-        float gearRpmFromController = Mathf.Lerp(idleRpm, maxRpm * 0.98f, Mathf.Clamp01(carController.normalizedRpm));
-        float targetRpm;
-
-        if (gear == 0)
-        {
-            targetRpm = throttleHeld ? Mathf.Lerp(idleRpm, maxRpm * 0.62f, 0.75f) : idleRpm;
-        }
-        else if (gear == -1)
-        {
-            float revNorm = Mathf.Clamp01(speedKmh / Mathf.Max(10f, carController.maxReverseSpeed));
-            targetRpm = Mathf.Lerp(idleRpm, maxRpm * 0.78f, revNorm);
-        }
-        else
-        {
-            if (!throttleHeld)
-            {
-                if (speedKmh <= 10f)
-                {
-                    targetRpm = idleRpm;
-                }
-                else
-                {
-                    float speedNorm = Mathf.Clamp01(speedKmh / Mathf.Max(30f, carController.maxSpeed));
-                    float gearFactor = Mathf.Lerp(1.18f, 0.78f, (float)(gear - 1) / Mathf.Max(1, maxGears - 1));
-                    float coastFloorRpm = Mathf.Lerp(idleRpm + 500f, maxRpm * 0.56f, speedNorm * gearFactor);
-                    targetRpm = Mathf.Min(currentRpm, Mathf.Max(coastFloorRpm, gearRpmFromController * 0.75f));
-                }
-            }
-            else
-            {
-                targetRpm = gearRpmFromController;
-
-                if (shiftRpmFloor > 0f)
-                {
-                    targetRpm = Mathf.Max(targetRpm, shiftRpmFloor);
-                }
-
-                if (carController.isDrifting || carController.isTractionLocked)
-                {
-                    float driftBoost = Mathf.Clamp01(lateralSlip / 8f) * (maxRpm * 0.18f);
-                    targetRpm = Mathf.Max(targetRpm, maxRpm * 0.52f + driftBoost);
-                }
-            }
-        }
-
-        targetRpm = Mathf.Clamp(targetRpm, idleRpm, maxRpm);
-
-        float rate;
-        if (shiftCutTimer > 0f)
-        {
-            rate = rpmDropSpeed * 1.4f;
-        }
-        else if (targetRpm > currentRpm)
-        {
-            rate = rpmClimbSpeed;
-        }
-        else if (!throttleHeld && gear > 0 && speedKmh > 10f)
-        {
-            rate = coastRpmDropSpeed;
-        }
-        else
-        {
-            rate = rpmDropSpeed;
-        }
-
-        currentRpm = Mathf.MoveTowards(currentRpm, targetRpm, rate * 1800f * Time.deltaTime);
+        if (downshiftEffectTimer > 0f)
+            downshiftEffectTimer = Mathf.Max(0f, downshiftEffectTimer - Time.deltaTime);
     }
 
-    void UpdateEngineAudio()
+    void UpdateRpm(bool throttleHeld)
     {
-        if (carEngineSound == null) return;
+        float maxRpm = GetEffectiveMaxRpm();
+        float idleRpm = Mathf.Clamp(idleEngineRpm, 400f, maxRpm * 0.35f);
 
+        float controllerNorm = Mathf.Clamp01(carController.normalizedRpm);
+        float baseTargetRpm = Mathf.Lerp(idleRpm, maxRpm * 0.98f, controllerNorm);
+
+        if (downshiftEffectTimer > 0f)
+        {
+            float t = downshiftEffectTimer / Mathf.Max(0.01f, downshiftDecayTime);
+            float curve = Mathf.Sin(t * Mathf.PI * 0.5f);
+            float boostRpm = maxRpm * downshiftBoostAmount * curve;
+            baseTargetRpm = Mathf.Clamp(baseTargetRpm + boostRpm, idleRpm, maxRpm * 0.98f);
+        }
+
+        float activeSmoothTime = rpmSmoothTime;
+        if (!throttleHeld && baseTargetRpm < currentRpm)
+        {
+            activeSmoothTime = Mathf.Clamp(rpmSmoothTime / Mathf.Max(0.3f, coastRpmDropSpeed * 0.55f), 0.06f, 0.45f);
+        }
+        else if (downshiftEffectTimer > 0f)
+        {
+            activeSmoothTime = Mathf.Clamp(rpmSmoothTime * 0.65f, 0.025f, 0.14f);
+        }
+
+        baseTargetRpm = Mathf.Clamp(baseTargetRpm, idleRpm, maxRpm);
+        currentRpm = Mathf.SmoothDamp(currentRpm, baseTargetRpm, ref rpmVelocity, activeSmoothTime);
+
+        float rpmNorm = Mathf.Clamp01(currentRpm / Mathf.Max(1000f, maxRpm));
+
+        if (throttleHeld)
+        {
+            overrunUsedThisLift = false;
+            crackleWindowTimer = 0f;
+        }
+        else
+        {
+            if (wasThrottleHeld && !overrunUsedThisLift && rpmNorm >= overrunMinRpmNorm)
+            {
+                overrunUsedThisLift = true;
+                float rpmFactor = Mathf.Clamp01((rpmNorm - overrunMinRpmNorm) / Mathf.Max(0.05f, 1f - overrunMinRpmNorm));
+                crackleWindowTimer = Mathf.Lerp(0.55f, 0.95f, rpmFactor);
+                nextPopTimer = 0.05f;
+            }
+            else if (crackleWindowTimer > 0f)
+            {
+                crackleWindowTimer = Mathf.Max(0f, crackleWindowTimer - Time.deltaTime);
+            }
+        }
+    }
+
+    AudioClip PickNextCrackleClip()
+    {
+        if (exhaustCrackleClips == null || exhaustCrackleClips.Length == 0)
+            return null;
+
+        if (exhaustCrackleClips.Length == 1)
+            return exhaustCrackleClips[0];
+
+        int idx = UnityEngine.Random.Range(0, exhaustCrackleClips.Length);
+        if (idx == lastClipIndex)
+        {
+            idx = (idx + 1) % exhaustCrackleClips.Length;
+        }
+        lastClipIndex = idx;
+        return exhaustCrackleClips[idx];
+    }
+
+    void UpdateExhaustCrackle()
+    {
+        if (crackleSource == null || exhaustCrackleClips == null || exhaustCrackleClips.Length == 0)
+            return;
+
+        if (exhaustCrackleIntensity <= 0.01f)
+            return;
+
+        bool canPop = crackleWindowTimer > 0f || queuedShiftPops > 0;
+        if (!canPop) return;
+
+        nextPopTimer -= Time.deltaTime;
+        if (nextPopTimer <= 0f)
+        {
+            AudioClip clip = PickNextCrackleClip();
+            if (clip != null)
+            {
+                float jitter = UnityEngine.Random.Range(-popPitchJitter, popPitchJitter);
+                float volScale = UnityEngine.Random.Range(0.80f, 1.0f) * Mathf.Clamp01(exhaustCrackleIntensity);
+                crackleSource.pitch = Mathf.Clamp(1f + jitter, 0.5f, 2.0f);
+                crackleSource.PlayOneShot(clip, volScale);
+
+                if (flameController != null)
+                    flameController.TriggerFlame();
+
+                if (cameraFollow != null)
+                    cameraFollow.TriggerExhaustShake(volScale);
+            }
+
+            if (queuedShiftPops > 0)
+                queuedShiftPops--;
+
+            float windowFade = crackleWindowTimer > 0f ? Mathf.Clamp01(crackleWindowTimer / 0.6f) : 0.7f;
+            float intervalScale = Mathf.Lerp(1.35f, 0.85f, windowFade);
+            nextPopTimer = UnityEngine.Random.Range(minPopInterval, maxPopInterval) * intervalScale;
+        }
+    }
+
+    void UpdateEngineAudio(bool throttleHeld)
+    {
         try
         {
-            carEngineSound.loop = true;
-            if (!carEngineSound.isPlaying && carEngineSound.clip != null)
-                carEngineSound.Play();
+            float maxRpm = Mathf.Max(1000f, GetEffectiveMaxRpm());
+            float rpmNorm = Mathf.Clamp01(currentRpm / maxRpm);
 
-            float rpmNorm = Mathf.Clamp01(currentRpm / Mathf.Max(1000f, GetEffectiveMaxRpm()));
-            bool throttleHeld = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.S);
-            float shiftDip = shiftCutTimer > 0f ? -0.14f : 0f;
-            float loadOffset = (throttleHeld ? 0.05f : 0f) + shiftDip;
+            float upshiftDip = 0f;
+            if (upshiftEffectTimer > 0f)
+            {
+                float dipCurve = Mathf.Sin((upshiftEffectTimer / Mathf.Max(0.01f, upshiftEffectDuration)) * Mathf.PI);
+                upshiftDip = -upshiftPitchDip * dipCurve;
+            }
 
-            float targetPitch = Mathf.Clamp(Mathf.Lerp(idlePitch, redlinePitch, rpmNorm) + loadOffset, 0.3f, 3.4f);
-            float pitchStepSpeed = shiftCutTimer > 0f ? 22f : (throttleHeld ? 8f : coastPitchDropSpeed);
-            currentPitch = Mathf.MoveTowards(currentPitch, targetPitch, Time.deltaTime * pitchStepSpeed);
-            carEngineSound.pitch = Mathf.Clamp(currentPitch, 0.3f, 3.4f);
+            float downshiftPitch = 0f;
+            if (downshiftEffectTimer > 0f)
+            {
+                float downCurve = Mathf.Sin((downshiftEffectTimer / Mathf.Max(0.01f, downshiftDecayTime)) * Mathf.PI * 0.5f);
+                downshiftPitch = downshiftBoostAmount * 0.85f * downCurve;
+            }
 
-            float targetVolume = Mathf.Lerp(0.5f, 1.0f, rpmNorm) * initialEngineVolume * engineMaxVolume;
-            if (shiftCutTimer > 0f) targetVolume *= 0.72f;
-            float volSpeed = throttleHeld ? 12f : 4f;
-            carEngineSound.volume = Mathf.Lerp(carEngineSound.volume, targetVolume, Time.deltaTime * volSpeed);
+            float loadOffset = throttleHeld ? 0.04f : -0.02f;
+            float volBase = initialEngineVolume * engineMaxVolume;
+
+            float shiftVolFactor = 1f;
+            if (upshiftEffectTimer > 0f)
+            {
+                float dipCurve = Mathf.Sin((upshiftEffectTimer / Mathf.Max(0.01f, upshiftEffectDuration)) * Mathf.PI);
+                shiftVolFactor = Mathf.Lerp(1f, 0.80f, dipCurve);
+            }
+            else if (downshiftEffectTimer > 0f)
+            {
+                float downCurve = Mathf.Sin((downshiftEffectTimer / Mathf.Max(0.01f, downshiftDecayTime)) * Mathf.PI * 0.5f);
+                shiftVolFactor = Mathf.Lerp(1f, 1.15f, downCurve);
+            }
+
+            if (carEngineSound != null)
+            {
+                carEngineSound.loop = true;
+                if (!carEngineSound.isPlaying && carEngineSound.clip != null)
+                    carEngineSound.Play();
+
+                float shapedNorm = Mathf.Pow(rpmNorm, 0.90f);
+                float targetPitch = Mathf.Clamp(
+                    Mathf.Lerp(idlePitch, redlinePitch, shapedNorm) + loadOffset + upshiftDip + downshiftPitch,
+                    0.35f,
+                    5.0f
+                );
+
+                float activePitchSmooth = pitchSmoothTime;
+                if (!throttleHeld && targetPitch < currentPitch)
+                    activePitchSmooth = Mathf.Clamp(pitchSmoothTime / Mathf.Max(0.3f, coastPitchDropSpeed * 0.5f), 0.04f, 0.35f);
+
+                currentPitch = Mathf.SmoothDamp(currentPitch, targetPitch, ref pitchVelocity, activePitchSmooth);
+                carEngineSound.pitch = Mathf.Clamp(currentPitch, 0.35f, 5.0f);
+
+                float clipVol = Mathf.Lerp(0.48f, 0.92f, rpmNorm) * volBase * shiftVolFactor;
+                float volLerpSpeed = throttleHeld ? 10f : 5f;
+                carEngineSound.volume = Mathf.Lerp(carEngineSound.volume, clipVol, Time.deltaTime * volLerpSpeed);
+            }
         }
         catch (Exception ex)
         {
