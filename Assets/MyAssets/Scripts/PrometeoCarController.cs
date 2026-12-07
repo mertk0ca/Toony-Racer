@@ -994,7 +994,7 @@ public class PrometeoCarController : MonoBehaviour
         float slipAngleDeg = Mathf.Atan2(Mathf.Abs(localVelocityX), forwardMag) * Mathf.Rad2Deg;
 
         float angleBonusDuringHandbrake = isTractionLocked ? 14f : 0f;
-        float strengthMult = isTractionLocked ? 0.25f : 1f;
+        float strengthMult = isTractionLocked ? 0.15f : 1f;
 
         float maxAllowedAngle = Mathf.Clamp(maxDriftSlipAngleDeg + angleBonusDuringHandbrake, 20f, 85f);
         if (slipAngleDeg <= maxAllowedAngle) return;
@@ -1003,9 +1003,19 @@ public class PrometeoCarController : MonoBehaviour
         float dampingFactor = Mathf.Clamp01(Time.deltaTime * slipAngleProtectionStrength * strengthMult * (0.45f + excessRatio * 1.15f));
 
         Vector3 localVel = transform.InverseTransformDirection(carRigidbody.linearVelocity);
-        float allowedLateralSpeed = Mathf.Tan(maxAllowedAngle * Mathf.Deg2Rad) * Mathf.Max(0.5f, localVel.z);
+        float speedBeforeClamp = localVel.magnitude;
+
+        float allowedLateralSpeed = Mathf.Tan(maxAllowedAngle * Mathf.Deg2Rad) * Mathf.Max(1.2f, Mathf.Abs(localVel.z));
         float targetLateralVel = Mathf.Clamp(localVel.x, -allowedLateralSpeed, allowedLateralSpeed);
         localVel.x = Mathf.Lerp(localVel.x, targetLateralVel, dampingFactor);
+
+        // Yan hiz kirpilirken aracýn toplam hýzýnýn aniden çakýlmasýný engelle
+        if (localVel.sqrMagnitude > 0.001f && speedBeforeClamp > 0.5f)
+        {
+            float preservedSpeed = Mathf.Lerp(speedBeforeClamp, localVel.magnitude, isTractionLocked ? 0.10f : 0.25f);
+            localVel = localVel.normalized * preservedSpeed;
+        }
+
         carRigidbody.linearVelocity = transform.TransformDirection(localVel);
 
         Vector3 angVel = carRigidbody.angularVelocity;
