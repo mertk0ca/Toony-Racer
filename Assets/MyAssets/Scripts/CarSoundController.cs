@@ -24,13 +24,31 @@ public class CarSoundController : MonoBehaviour
     public float overrunMinRpmNorm = 0.50f;
     [Tooltip("Patlamalar arasi minimum bekleme suresi (saniye)")]
     [Range(0.08f, 1.5f)]
-    public float minPopInterval = 0.20f;
+    public float minPopInterval = 0.25f;
     [Tooltip("Patlamalar arasi maksimum bekleme suresi (saniye)")]
     [Range(0.15f, 2.0f)]
-    public float maxPopInterval = 0.45f;
+    public float maxPopInterval = 0.55f;
     [Tooltip("Patlamalarda dogal pitch varyasyonu (0 = sabit pitch)")]
     [Range(0f, 0.25f)]
     public float popPitchJitter = 0.06f;
+
+    [Header("Drift Egzoz Patlamalari")]
+    public bool crackleWhileDrifting = true;
+    [Tooltip("Drift patlamalarinin tetiklenmesi icin minimum hiz (km/h)")]
+    [Range(5f, 80f)]
+    public float driftCrackleMinSpeedKmh = 22f;
+    [Tooltip("Driftte gaza basarken tek tuk patlama olmasi icin gereken minimum devir (0.86 = %86 devir)")]
+    [Range(0.50f, 0.99f)]
+    public float driftThrottlePopMinRpmNorm = 0.86f;
+    [Tooltip("Drift sirasinda iki patlama dalgasi arasi minimum rastgele bekleme (saniye)")]
+    [Range(0.15f, 2.0f)]
+    public float minDriftCrackleCooldown = 0.30f;
+    [Tooltip("Drift sirasinda iki patlama dalgasi arasi maksimum rastgele bekleme (saniye)")]
+    [Range(0.20f, 3.0f)]
+    public float maxDriftCrackleCooldown = 0.60f;
+    [Tooltip("Drift sirasinda patlama araligi carpani (1.0 = normal, buyudukce seyrelesir)")]
+    [Range(0.6f, 2.5f)]
+    public float driftPopIntervalScale = 1.25f;
 
     [Header("0 - 9000 RPM Devir Ayarlari (458 F136 Flat-Plane V8)")]
     public float maxEngineRpm = 9000f;
@@ -78,6 +96,8 @@ public class CarSoundController : MonoBehaviour
     int queuedShiftPops = 0;
     bool wasThrottleHeld = false;
     bool overrunUsedThisLift = false;
+    bool wasDrifting = false;
+    float driftCrackleCooldown = 0f;
     int lastClipIndex = -1;
 
     void OnValidate()
@@ -92,6 +112,7 @@ public class CarSoundController : MonoBehaviour
         downshiftBoostAmount = Mathf.Clamp(downshiftBoostAmount, 0.0f, 0.35f);
         downshiftDecayTime = Mathf.Clamp(downshiftDecayTime, 0.15f, 0.80f);
         if (maxPopInterval < minPopInterval) maxPopInterval = minPopInterval + 0.05f;
+        if (maxDriftCrackleCooldown < minDriftCrackleCooldown) maxDriftCrackleCooldown = minDriftCrackleCooldown + 0.05f;
     }
 
     void Start()
@@ -251,6 +272,13 @@ public class CarSoundController : MonoBehaviour
             downshiftEffectTimer = Mathf.Max(0f, downshiftEffectTimer - Time.deltaTime);
     }
 
+    float GetNextDriftCooldown()
+    {
+        float minCd = Mathf.Min(minDriftCrackleCooldown, maxDriftCrackleCooldown);
+        float maxCd = Mathf.Max(minDriftCrackleCooldown, maxDriftCrackleCooldown);
+        return UnityEngine.Random.Range(minCd, maxCd);
+    }
+
     void UpdateRpm(bool throttleHeld)
     {
         float maxRpm = GetEffectiveMaxRpm();
@@ -282,25 +310,56 @@ public class CarSoundController : MonoBehaviour
 
         float rpmNorm = Mathf.Clamp01(currentRpm / Mathf.Max(1000f, maxRpm));
 
+        float speedKmh = carRigidbody != null
+            ? carRigidbody.linearVelocity.magnitude * 3.6f
+            : Mathf.Abs(carController.carSpeed);
+
+        bool isActivelyDrifting = crackleWhileDrifting &&
+            (carController.isDrifting || carController.isTractionLocked) &&
+            speedKmh >= driftCrackleMinSpeedKmh;
+
+        if (driftCrackleCooldown > 0f)
+            driftCrackleCooldown = Mathf.Max(0f, driftCrackleCooldown - Time.deltaTime);
+
         if (throttleHeld)
         {
             overrunUsedThisLift = false;
-            crackleWindowTimer = 0f;
+
+            if (isActivelyDrifting && rpmNorm >= driftThrottlePopMinRpmNorm && driftCrackleCooldown <= 0f)
+            {
+                queuedShiftPops = Mathf.Max(queuedShiftPops, 1);
+                nextPopTimer = Mathf.Min(nextPopTimer, 0.06f);
+                driftCrackleCooldown = GetNextDriftCooldown();
+            }
+            else if (!isActivelyDrifting)
+            {
+                crackleWindowTimer = 0f;
+            }
         }
         else
         {
+            bool liftedDuringDrift = (wasDrifting || isActivelyDrifting) && rpmNorm >= overrunMinRpmNorm;
+
             if (wasThrottleHeld && !overrunUsedThisLift && rpmNorm >= overrunMinRpmNorm)
             {
                 overrunUsedThisLift = true;
                 float rpmFactor = Mathf.Clamp01((rpmNorm - overrunMinRpmNorm) / Mathf.Max(0.05f, 1f - overrunMinRpmNorm));
-                crackleWindowTimer = Mathf.Lerp(0.55f, 0.95f, rpmFactor);
-                nextPopTimer = 0.05f;
+                float baseWindow = liftedDuringDrift
+                    ? Mathf.Lerp(0.45f, 0.75f, rpmFactor)
+                    : Mathf.Lerp(0.55f, 0.95f, rpmFactor);
+
+                crackleWindowTimer = Mathf.Max(crackleWindowTimer, baseWindow);
+                nextPopTimer = Mathf.Min(nextPopTimer, 0.06f);
+                if (liftedDuringDrift)
+                    driftCrackleCooldown = GetNextDriftCooldown();
             }
             else if (crackleWindowTimer > 0f)
             {
                 crackleWindowTimer = Mathf.Max(0f, crackleWindowTimer - Time.deltaTime);
             }
         }
+
+        wasDrifting = isActivelyDrifting;
     }
 
     AudioClip PickNextCrackleClip()
@@ -352,8 +411,15 @@ public class CarSoundController : MonoBehaviour
             if (queuedShiftPops > 0)
                 queuedShiftPops--;
 
+            bool driftActiveNow = crackleWhileDrifting &&
+                (carController.isDrifting || carController.isTractionLocked);
+
             float windowFade = crackleWindowTimer > 0f ? Mathf.Clamp01(crackleWindowTimer / 0.6f) : 0.7f;
             float intervalScale = Mathf.Lerp(1.35f, 0.85f, windowFade);
+            if (driftActiveNow)
+            {
+                intervalScale *= driftPopIntervalScale;
+            }
             nextPopTimer = UnityEngine.Random.Range(minPopInterval, maxPopInterval) * intervalScale;
         }
     }

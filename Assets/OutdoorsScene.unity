@@ -49889,6 +49889,12 @@ MonoBehaviour:
   minPopInterval: 0.09
   maxPopInterval: 0.24
   popPitchJitter: 0.06
+  crackleWhileDrifting: 1
+  driftCrackleMinSpeedKmh: 22
+  driftThrottlePopMinRpmNorm: 0.86
+  minDriftCrackleCooldown: 0.3
+  maxDriftCrackleCooldown: 0.6
+  driftPopIntervalScale: 1.25
   maxEngineRpm: 9000
   idleEngineRpm: 400
   idlePitch: 0.1
