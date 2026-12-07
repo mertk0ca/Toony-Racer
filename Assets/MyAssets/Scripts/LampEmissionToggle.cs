@@ -13,7 +13,7 @@ public class LampEmissionToggle : MonoBehaviour
     public float highEmissionIntensity = 24f;
     [Tooltip("Toggle kapali moddaki Emission Intensity")]
     public float normalEmissionIntensity = 19f;
-    [Tooltip("Gecis hizi (0 yaparsaniz aninda degisir)")]
+    [Tooltip("L / toggle gecis hizi (0 yaparsaniz aninda degisir)")]
     [Range(0f, 30f)]
     public float transitionSpeed = 16f;
 
@@ -31,6 +31,9 @@ public class LampEmissionToggle : MonoBehaviour
     public KeyCode brakeKey = KeyCode.S;
     [Tooltip("Fren yaparken (S basiliyken) Emission Intensity")]
     public float brakeEmissionIntensity = 30f;
+    [Tooltip("Fren lambasinin yanma/sonme hizi (yuksek deger = neredeyse aninda)")]
+    [Range(10f, 300f)]
+    public float brakeSnapSpeed = 180f;
     [Tooltip("S basili tutuldugu surece aktif olacak fren Light bilesenleri")]
     public Light[] brakeLightsToToggle;
 
@@ -50,6 +53,7 @@ public class LampEmissionToggle : MonoBehaviour
     float currentBrakeFactor;
     bool isToggledOn;
     bool isBrakingHeld;
+    bool wasBrakingHeld;
 
     void Awake()
     {
@@ -60,6 +64,7 @@ public class LampEmissionToggle : MonoBehaviour
 
         isToggledOn = startToggledOn;
         isBrakingHeld = false;
+        wasBrakingHeld = false;
 
         float initialIntensity = isToggledOn ? highEmissionIntensity : normalEmissionIntensity;
         currentIntensity = initialIntensity;
@@ -156,17 +161,24 @@ public class LampEmissionToggle : MonoBehaviour
         }
         else
         {
-            float step = transitionSpeed * Time.deltaTime;
-            currentIntensity = Mathf.MoveTowards(currentIntensity, targetIntensity, step);
-            currentLightFactor = Mathf.MoveTowards(currentLightFactor, targetLightFactor, step * 0.25f);
-            currentBrakeFactor = isBrakingHeld
-                ? Mathf.MoveTowards(currentBrakeFactor, targetBrakeFactor, step * 0.5f)
-                : targetBrakeFactor;
+            float normalStep = transitionSpeed * Time.deltaTime;
+            float brakeStep = brakeSnapSpeed * Time.deltaTime;
+
+            float activeEmissionStep = (isBrakingHeld || wasBrakingHeld) ? brakeStep : normalStep;
+            currentIntensity = Mathf.MoveTowards(currentIntensity, targetIntensity, activeEmissionStep);
+
+            // L tusu bagli isiklar (yumusak gecis korunur)
+            currentLightFactor = Mathf.MoveTowards(currentLightFactor, targetLightFactor, normalStep * 0.25f);
+
+            // Fren isiklari neredeyse aninda yanip soner
+            currentBrakeFactor = Mathf.MoveTowards(currentBrakeFactor, targetBrakeFactor, brakeStep);
         }
 
         ApplyEmissionImmediate(currentIntensity);
         ApplyLightFactorImmediate(lightsToToggle, lightPeakIntensities, currentLightFactor);
         ApplyLightFactorImmediate(brakeLightsToToggle, brakeLightPeakIntensities, currentBrakeFactor);
+
+        wasBrakingHeld = isBrakingHeld;
     }
 
     void ApplyEmissionImmediate(float ev100Intensity)

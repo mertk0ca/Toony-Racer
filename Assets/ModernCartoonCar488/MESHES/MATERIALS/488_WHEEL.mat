@@ -253,7 +253,7 @@ Material:
     - _RefractionModel: 0
     - _Smoothness: 1
     - _SmoothnessRemapMax: 1
-    - _SmoothnessRemapMin: 0.6330279
+    - _SmoothnessRemapMin: 0.633028
     - _SmoothnessTextureChannel: 0
     - _SpecularAAScreenSpaceVariance: 0.1
     - _SpecularAAThreshold: 0.2
