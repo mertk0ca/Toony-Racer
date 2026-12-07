@@ -21,6 +21,7 @@ public class BrakeDiscGlow : MonoBehaviour
     float[] heats;
     float prevSpeedKmh;
     bool slowingNow;
+    bool handbrake;
     float currentSpeedKmh;
 
     static readonly int EmissiveColorId = Shader.PropertyToID("_EmissiveColor");
@@ -48,14 +49,15 @@ public class BrakeDiscGlow : MonoBehaviour
     {
         if (!carRigidbody)
         {
-            slowingNow = false;
+            slowingNow = handbrake = false;
             currentSpeedKmh = 0f;
             return;
         }
 
         currentSpeedKmh = carRigidbody.linearVelocity.magnitude * 3.6f;
         float forwardSpeed = Vector3.Dot(carRigidbody.linearVelocity, carRigidbody.transform.forward) * 3.6f;
-        bool braking = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.Space);
+        handbrake = Input.GetKey(KeyCode.Space);
+        bool braking = Input.GetKey(KeyCode.S) || handbrake;
 
         slowingNow = braking && forwardSpeed > 3f && currentSpeedKmh < prevSpeedKmh;
         prevSpeedKmh = currentSpeedKmh;
@@ -69,11 +71,13 @@ public class BrakeDiscGlow : MonoBehaviour
         {
             if (!mats[i]) continue;
 
-            float mult = discs[i].isFrontWheel ? frontMultiplier : 1f;
-            if (slowingNow)
-                heats[i] = Mathf.Clamp01(heats[i] + currentSpeedKmh * heatRate * mult * Time.deltaTime);
-            else
-                heats[i] = Mathf.MoveTowards(heats[i], 0f, coolRate * Time.deltaTime);
+            bool isFront = discs[i].isFrontWheel;
+            bool active = slowingNow && (!handbrake || !isFront);
+            float mult = isFront ? frontMultiplier : 1f;
+
+            heats[i] = active
+                ? Mathf.Clamp01(heats[i] + currentSpeedKmh * heatRate * mult * Time.deltaTime)
+                : Mathf.MoveTowards(heats[i], 0f, coolRate * Time.deltaTime);
 
             float v = intensity * heats[i];
             Color col = v > 0.001f ? new Color(1f, 0.3f, 0.03f) * Mathf.Pow(2f, v - 3f) : Color.black;
